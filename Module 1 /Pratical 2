@@ -1,0 +1,161 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix, classification_report
+
+print("=" * 60)
+print("KNN FOR BREAST CANCER MEDICAL DIAGNOSIS")
+print("=" * 60)
+
+print("\nSTEP 1: LOADING DATASET")
+
+df = pd.read_csv("Module 1\data.csv")
+df.columns = df.columns.str.strip()
+
+print("Dataset loaded successfully")
+print("Original Rows:", df.shape[0])
+print("Original Columns:", df.shape[1])
+
+print("\nSTEP 2: DATA CLEANING")
+
+print("Removing ID column")
+df = df.drop(columns=["id"], errors="ignore")
+
+print("Removing empty columns")
+df = df.dropna(axis=1, how="all")
+df = df.loc[:, ~df.columns.str.contains("^Unnamed")]
+
+duplicates = df.duplicated().sum()
+print("Duplicate Rows Found:", duplicates)
+df = df.drop_duplicates()
+
+print("Removing rows with missing diagnosis")
+df = df.dropna(subset=["diagnosis"])
+
+print("\nMissing Values Before Filling:")
+print(df.isnull().sum().sum())
+
+X = df.drop("diagnosis", axis=1)
+y = df["diagnosis"].str.strip().str.upper()
+
+X = X.apply(pd.to_numeric, errors="coerce")
+
+print("Filling missing numerical values with median")
+X = X.fillna(X.median())
+
+print("\nMissing Values After Cleaning:", X.isnull().sum().sum())
+
+print("Cleaned Dataset Shape:", X.shape)
+
+print("\nSTEP 3: FEATURE SELECTION")
+
+print("ID column excluded")
+print("Diagnosis column selected as target")
+print("Number of Features:", X.shape[1])
+print("Features Used:")
+print(list(X.columns))
+
+print("\nSTEP 4: CLASS DISTRIBUTION")
+
+print("Benign (B):", (y == "B").sum())
+print("Malignant (M):", (y == "M").sum())
+
+print("\nSTEP 5: TRAIN TEST SPLITTING")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+print("Training Samples:", len(X_train))
+print("Testing Samples:", len(X_test))
+print("Training Percentage: 80%")
+print("Testing Percentage: 20%")
+
+print("\nSTEP 6: FEATURE SCALING")
+
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+print("StandardScaler Applied Successfully")
+print("Features standardized using mean and standard deviation")
+
+print("\nSTEP 7: DISTANCE METRICS")
+
+metrics = {
+    "Euclidean": {"metric": "euclidean"},
+    "Manhattan": {"metric": "manhattan"},
+    "Minkowski": {"metric": "minkowski", "p": 3}
+}
+
+for name, params in metrics.items():
+    print(name, ":", params)
+
+print("\nK VALUE: 5")
+print("Number of Nearest Neighbors: 5")
+
+print("\nSTEP 8: KNN MODEL TRAINING AND TESTING")
+
+results = {}
+models = {}
+
+for name, params in metrics.items():
+
+    print("\n" + "-" * 45)
+    print("DISTANCE METRIC:", name)
+    print("-" * 45)
+
+    model = KNeighborsClassifier(n_neighbors=5, **params)
+    model.fit(X_train, y_train)
+
+    predictions = model.predict(X_test)
+    models[name] = model
+
+    accuracy = accuracy_score(y_test, predictions) * 100
+    precision = precision_score(y_test, predictions, average="weighted", zero_division=0)
+    recall = recall_score(y_test, predictions, average="weighted", zero_division=0)
+    f1 = f1_score(y_test, predictions, average="weighted", zero_division=0)
+
+    results[name] = accuracy
+
+    print("Model Trained Successfully")
+    print("Predictions Generated Successfully")
+
+    print("\nEvaluation Metrics:")
+    print("Accuracy:", round(accuracy, 2), "%")
+    print("Precision:", round(precision, 4))
+    print("Recall:", round(recall, 4))
+    print("F1 Score:", round(f1, 4))
+
+    print("\nClassification Report:")
+    print(classification_report(y_test, predictions, zero_division=0))
+
+    print("Confusion Matrix:")
+    print(confusion_matrix(y_test, predictions, labels=["B", "M"]))
+
+print("\nSTEP 9: ACCURACY COMPARISON")
+
+for metric, accuracy in results.items():
+    print(metric, ":", round(accuracy, 2), "%")
+
+best_metric = max(results, key=results.get)
+print("\nBest Performing Metric:", best_metric)
+print("Highest Accuracy:", round(results[best_metric], 2), "%")
+
+print("\nSTEP 10: ACCURACY GRAPH")
+
+plt.figure(figsize=(8, 5))
+plt.bar(results.keys(), results.values())
+plt.xlabel("Distance Metrics")
+plt.ylabel("Accuracy (%)")
+plt.title("KNN Breast Cancer Classification")
+plt.ylim(0, 105)
+plt.tight_layout()
+plt.show()
+
+print("\nPROGRAM COMPLETED SUCCESSFULLY")
