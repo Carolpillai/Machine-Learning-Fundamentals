@@ -1,0 +1,128 @@
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+print("STEP 1: LOADING DATASET")
+
+df = sns.load_dataset("titanic")
+
+print(df.head())
+print("\nDataset Shape:", df.shape)
+
+print("\nSTEP 2: CHECKING DATA")
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+print("\nDuplicate Rows:", df.duplicated().sum())
+
+print("\nSTEP 3: DATA CLEANING")
+
+df = df.drop_duplicates()
+
+df = df.drop(
+    columns=["alive", "who", "adult_male", "deck", "embark_town", "class", "alone"]
+)
+
+print("Unnecessary Columns Removed")
+
+print("\nSTEP 4: SEPARATING FEATURES AND TARGET")
+
+X = df.drop("survived", axis=1)
+y = df["survived"]
+
+numeric_features = ["age", "sibsp", "parch", "fare"]
+categorical_features = ["sex", "embarked", "pclass"]
+
+print("Numerical Features:", numeric_features)
+print("Categorical Features:", categorical_features)
+
+print("\nSTEP 5: HANDLING MISSING VALUES")
+
+numeric_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median"))
+])
+
+categorical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numeric_transformer, numeric_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+print("Numerical Missing Values: Replaced with Median")
+print("Categorical Missing Values: Replaced with Mode")
+print("Categorical Features: One-Hot Encoded")
+
+print("\nSTEP 6: SPLITTING DATASET")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+print("Training Samples:", len(X_train))
+print("Testing Samples:", len(X_test))
+
+print("\nSTEP 7: BUILDING DECISION TREE")
+
+model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("classifier", DecisionTreeClassifier(
+        criterion="entropy",
+        max_depth=5,
+        random_state=42
+    ))
+])
+
+model.fit(X_train, y_train)
+
+print("Decision Tree Trained Successfully")
+
+print("\nSTEP 8: PREDICTION")
+
+y_pred = model.predict(X_test)
+
+print("Predicted Values:", y_pred)
+print("Actual Values:", y_test.values)
+
+print("\nSTEP 9: MODEL EVALUATION")
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+
+print("\nConfusion Matrix:")
+print(confusion_matrix(y_test, y_pred))
+
+print("\nClassification Report:")
+print(classification_report(y_test, y_pred))
+
+print("\nSTEP 10: DECISION TREE VISUALIZATION")
+
+feature_names = model.named_steps["preprocessor"].get_feature_names_out()
+
+tree_model = model.named_steps["classifier"]
+
+plt.figure(figsize=(20, 10))
+
+plot_tree(
+    tree_model,
+    feature_names=feature_names,
+    class_names=["Not Survived", "Survived"],
+    filled=True,
+    rounded=True,
+    max_depth=3
+)
+
+plt.title("Titanic Survival Decision Tree")
+plt.show()
