@@ -1,0 +1,239 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+print("=" * 60)
+print("DECISION TREE - HEART DISEASE PREDICTION")
+print("=" * 60)
+
+print("\nSTEP 1: LOADING DATASET")
+
+df = pd.read_csv("heart_disease_uci.csv")
+
+print(df.head())
+print("\nDataset Shape:", df.shape)
+print("\nColumns:", df.columns.tolist())
+
+print("\nSTEP 2: CHECKING DATA")
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+print("\nDuplicate Rows:", df.duplicated().sum())
+
+print("\nSTEP 3: DATA CLEANING")
+
+df = df.drop_duplicates()
+
+df = df.drop(columns=["id", "dataset"])
+
+df = df.replace("?", np.nan)
+
+print("ID and Dataset Columns Removed")
+
+print("\nSTEP 4: HANDLING TARGET COLUMN")
+
+df["num"] = pd.to_numeric(df["num"], errors="coerce")
+
+df = df.dropna(subset=["num"])
+
+df["num"] = (df["num"] > 0).astype(int)
+
+print("0 = No Heart Disease")
+print("1 = Heart Disease")
+
+print("\nTarget Distribution:")
+print(df["num"].value_counts())
+
+print("\nSTEP 5: SEPARATING FEATURES AND TARGET")
+
+X = df.drop("num", axis=1)
+y = df["num"]
+
+numeric_features = [
+    "age", "trestbps", "chol", "thalch", "oldpeak"
+]
+
+categorical_features = [
+    "sex", "cp", "fbs", "restecg",
+    "exang", "slope", "ca", "thal"
+]
+
+for col in numeric_features:
+    X[col] = pd.to_numeric(X[col], errors="coerce")
+
+for col in categorical_features:
+    X[col] = X[col].map(
+        lambda value: str(value) if pd.notna(value) else np.nan
+    )
+
+print("Numerical Features:", numeric_features)
+print("Categorical Features:", categorical_features)
+
+print("\nSTEP 6: HANDLING MISSING VALUES")
+
+numeric_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median"))
+])
+
+categorical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numeric_transformer, numeric_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+print("Numerical Missing Values: Replaced with Median")
+print("Categorical Missing Values: Replaced with Mode")
+print("Categorical Features: One-Hot Encoded")
+
+print("\nSTEP 7: SPLITTING DATASET")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+print("Training Samples:", len(X_train))
+print("Testing Samples:", len(X_test))
+
+print("\nSTEP 8: TRAINING GINI DECISION TREE")
+
+gini_model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("classifier", DecisionTreeClassifier(
+        criterion="gini",
+        max_depth=4,
+        random_state=42
+    ))
+])
+
+gini_model.fit(X_train, y_train)
+
+gini_pred = gini_model.predict(X_test)
+
+gini_accuracy = accuracy_score(y_test, gini_pred)
+
+print("Gini Accuracy:", gini_accuracy)
+
+print("\nSTEP 9: TRAINING ENTROPY DECISION TREE")
+
+entropy_model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("classifier", DecisionTreeClassifier(
+        criterion="entropy",
+        max_depth=4,
+        random_state=42
+    ))
+])
+
+entropy_model.fit(X_train, y_train)
+
+entropy_pred = entropy_model.predict(X_test)
+
+entropy_accuracy = accuracy_score(y_test, entropy_pred)
+
+print("Entropy Accuracy:", entropy_accuracy)
+
+print("\nSTEP 10: MODEL COMPARISON")
+
+comparison = pd.DataFrame({
+    "Criterion": ["Gini", "Entropy"],
+    "Accuracy": [gini_accuracy, entropy_accuracy]
+})
+
+print(comparison)
+
+print("\nSTEP 11: GINI MODEL EVALUATION")
+
+print("\nConfusion Matrix:")
+print(confusion_matrix(y_test, gini_pred))
+
+print("\nClassification Report:")
+print(classification_report(y_test, gini_pred))
+
+print("\nSTEP 12: ENTROPY MODEL EVALUATION")
+
+print("\nConfusion Matrix:")
+print(confusion_matrix(y_test, entropy_pred))
+
+print("\nClassification Report:")
+print(classification_report(y_test, entropy_pred))
+
+print("\nSTEP 13: DECISION TREE VISUALIZATION")
+
+feature_names = gini_model.named_steps[
+    "preprocessor"
+].get_feature_names_out()
+
+fig, axes = plt.subplots(1, 2, figsize=(26, 11), dpi=120)
+
+models = [
+    (gini_model, "Gini Decision Tree"),
+    (entropy_model, "Entropy Decision Tree")
+]
+
+for ax, (pipeline, title) in zip(axes, models):
+
+    tree_model = pipeline.named_steps["classifier"]
+
+    plot_tree(
+        tree_model,
+        feature_names=feature_names,
+        class_names=["No Disease", "Disease"],
+        filled=True,
+        rounded=True,
+        fontsize=8,
+        ax=ax
+    )
+
+    for text in ax.texts:
+        if text.get_text() == "True":
+            text.set_text("YES")
+            text.set_color("green")
+            text.set_fontweight("bold")
+            text.set_bbox(dict(
+                facecolor="white",
+                edgecolor="green",
+                boxstyle="round,pad=0.3"
+            ))
+
+        elif text.get_text() == "False":
+            text.set_text("NO")
+            text.set_color("red")
+            text.set_fontweight("bold")
+            text.set_bbox(dict(
+                facecolor="white",
+                edgecolor="red",
+                boxstyle="round,pad=0.3"
+            ))
+
+    ax.set_title(title, fontsize=14, fontweight="bold")
+
+plt.tight_layout()
+plt.show()
+
+print("\nSTEP 14: FINAL RESULT")
+
+if gini_accuracy > entropy_accuracy:
+    print("Gini performs better")
+elif entropy_accuracy > gini_accuracy:
+    print("Entropy performs better")
+else:
+    print("Both models have equal accuracy")
+
+print("\nPRACTICAL COMPLETED SUCCESSFULLY")
