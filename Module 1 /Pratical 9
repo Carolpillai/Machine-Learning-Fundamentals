@@ -1,0 +1,231 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+print("=" * 65)
+print("PRACTICAL 9: BIAS-VARIANCE TRADEOFF USING KNN")
+print("=" * 65)
+
+df = pd.read_csv("penguins.csv")
+
+print("\nSTEP 1: ORIGINAL DATASET")
+print(df.head())
+print("\nOriginal rows:", len(df))
+
+print("\nSTEP 2: CHECKING MISSING VALUES")
+print(df.isnull().sum())
+
+print("\nSTEP 3: CHECKING DUPLICATES")
+print("Duplicate rows:", df.duplicated().sum())
+
+print("\nDuplicate rows:")
+print(df[df.duplicated()])
+
+df = df.drop_duplicates()
+
+features = ["flipper_length_mm", "body_mass_g"]
+target = "species"
+
+print("\nSTEP 4: CHECKING REQUIRED COLUMNS")
+
+print("Selected input features:", features)
+print("Target column:", target)
+
+print("\nRows with missing selected values:")
+print(df[df[features + [target]].isnull().any(axis=1)])
+
+before = len(df)
+
+df = df.dropna(subset=features + [target])
+
+print("\nRows removed:", before - len(df))
+print("Rows remaining:", len(df))
+
+X = df[features]
+y = df[target]
+
+print("\nSTEP 5: SPECIES DISTRIBUTION")
+print(y.value_counts())
+
+plt.figure(figsize=(6, 4))
+sns.countplot(data=df, x="species")
+plt.title("Penguin Species Distribution")
+plt.show()
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+scaler = StandardScaler()
+
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+print("\nSTEP 6: STANDARDIZATION COMPLETED")
+print("Training samples:", len(X_train))
+print("Testing samples:", len(X_test))
+
+print("\nSTEP 7: TESTING K VALUES")
+
+k_values = range(1, 31)
+
+train_scores = []
+test_scores = []
+cv_scores = []
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+for k in k_values:
+    model = KNeighborsClassifier(n_neighbors=k)
+
+    model.fit(X_train, y_train)
+
+    train_accuracy = accuracy_score(y_train, model.predict(X_train))
+    test_accuracy = accuracy_score(y_test, model.predict(X_test))
+
+    fold_scores = cross_val_score(
+        model, X_train, y_train, cv=cv, scoring="accuracy"
+    )
+
+    average_cv = fold_scores.mean()
+
+    train_scores.append(train_accuracy)
+    test_scores.append(test_accuracy)
+    cv_scores.append(average_cv)
+
+    print("\nK =", k)
+    print("Training Accuracy:", round(train_accuracy * 100, 2), "%")
+    print("Testing Accuracy:", round(test_accuracy * 100, 2), "%")
+
+    print("5 Fold Accuracies:")
+    print(np.round(fold_scores * 100, 2), "%")
+
+    print(
+        "Average CV Accuracy:",
+        round(average_cv * 100, 2), "%"
+    )
+
+print("\nSTEP 8: COMPARING ALL 30 K OPTIONS")
+
+results = pd.DataFrame({
+    "K Value": list(k_values),
+    "Training Accuracy": np.round(np.array(train_scores) * 100, 2),
+    "Testing Accuracy": np.round(np.array(test_scores) * 100, 2),
+    "CV Accuracy": np.round(np.array(cv_scores) * 100, 2)
+})
+
+print(results.to_string(index=False))
+
+best_index = np.argmax(cv_scores)
+best_k = list(k_values)[best_index]
+
+print("\nSTEP 9: MATHEMATICAL SELECTION OF BEST K")
+
+print("Total K options tested:", len(list(k_values)))
+print("K values tested:", list(k_values))
+
+print("\nHighest average CV accuracy:")
+print("K =", best_k)
+print("CV Accuracy =", round(cv_scores[best_index] * 100, 2), "%")
+
+print("\nFormula:")
+print("Average CV Accuracy = (Fold 1 + Fold 2 + Fold 3 + Fold 4 + Fold 5) / 5")
+
+best_model = KNeighborsClassifier(n_neighbors=best_k)
+
+best_fold_scores = cross_val_score(
+    best_model, X_train, y_train, cv=cv, scoring="accuracy"
+)
+
+print("\nCalculation using selected K:")
+print(np.round(best_fold_scores, 4))
+
+print(
+    "(" + " + ".join(str(round(score, 4)) for score in best_fold_scores)
+    + ") / 5"
+)
+
+print("Average =", round(best_fold_scores.mean(), 4))
+print("Percentage =", round(best_fold_scores.mean() * 100, 2), "%")
+
+print("\nSTEP 10: BIAS-VARIANCE COMPARISON")
+
+selected_k = [1, 30, best_k]
+
+for k in selected_k:
+    model = KNeighborsClassifier(n_neighbors=k)
+    model.fit(X_train, y_train)
+
+    train_acc = accuracy_score(y_train, model.predict(X_train))
+    test_acc = accuracy_score(y_test, model.predict(X_test))
+
+    if k == 1:
+        print("\nK =", k, "- High Variance / Possible Overfitting")
+    elif k == 30:
+        print("\nK =", k, "- High Bias / Possible Underfitting")
+    else:
+        print("\nK =", k, "- Best K selected using Cross-Validation")
+
+    print("Training Accuracy:", round(train_acc * 100, 2), "%")
+    print("Testing Accuracy:", round(test_acc * 100, 2), "%")
+
+print("\nSTEP 11: FINAL MODEL")
+
+final_model = KNeighborsClassifier(n_neighbors=best_k)
+final_model.fit(X_train, y_train)
+
+predictions = final_model.predict(X_test)
+
+print("Selected K:", best_k)
+print("Final Test Accuracy:", round(accuracy_score(y_test, predictions) * 100, 2), "%")
+
+print("\nCLASSIFICATION REPORT")
+print(classification_report(y_test, predictions))
+
+print("\nCONFUSION MATRIX")
+cm = confusion_matrix(y_test, predictions)
+
+print(cm)
+
+plt.figure(figsize=(6, 4))
+sns.heatmap(cm, annot=True, fmt="d", cmap="Blues")
+plt.title("Confusion Matrix - Best K")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.show()
+
+print("\nSTEP 12: K VALUE VS ACCURACY")
+
+plt.figure(figsize=(9, 5))
+plt.plot(list(k_values), np.array(train_scores) * 100, marker="o", label="Training Accuracy")
+plt.plot(list(k_values), np.array(test_scores) * 100, marker="o", label="Testing Accuracy")
+plt.plot(list(k_values), np.array(cv_scores) * 100, marker="o", label="5-Fold CV Accuracy")
+
+plt.axvline(best_k, linestyle="--", label="Selected K")
+
+plt.xlabel("K Value")
+plt.ylabel("Accuracy (%)")
+plt.title("Bias-Variance Tradeoff")
+plt.xticks(list(k_values))
+plt.legend()
+plt.grid()
+plt.show()
+
+print("\nSTEP 13: FINAL K COMPARISON")
+
+plt.figure(figsize=(7, 4))
+plt.bar(["K=1", "K=30", "Best K"],
+        [train_scores[0] * 100, train_scores[29] * 100, cv_scores[best_index] * 100])
+
+plt.ylabel("Accuracy (%)")
+plt.title("High Variance, High Bias and Best K")
+plt.show()
+
+print("\nPRACTICAL COMPLETED")
