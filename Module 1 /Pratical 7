@@ -1,0 +1,251 @@
+
+# Classification Metrics and Cross Validation
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score
+from sklearn.metrics import f1_score, confusion_matrix, classification_report
+from sklearn.metrics import roc_curve, roc_auc_score
+
+print("=" * 60)
+print("PRACTICAL 7: KNN CLASSIFICATION")
+print("=" * 60)
+
+print("\nSTEP 1: LOADING DATASET")
+
+df = pd.read_csv("data.csv")
+
+print(df.head())
+print("Original Shape:", df.shape)
+
+print("\nSTEP 2: CHECKING MISSING VALUES")
+
+print(df.isnull().sum())
+
+print("\nSTEP 3: REMOVING UNNECESSARY COLUMNS")
+
+remove_cols = ["id", "Unnamed: 32"]
+
+for col in remove_cols:
+    if col in df.columns:
+        print("Removing Column:", col)
+        df = df.drop(columns=col)
+
+print("\nSTEP 4: CHECKING DUPLICATES")
+
+print("Duplicate Rows:", df.duplicated().sum())
+
+duplicates = df[df.duplicated()]
+
+print("Rows Being Removed:")
+print(duplicates)
+
+df = df.drop_duplicates()
+
+print("Rows Remaining:", len(df))
+
+print("\nSTEP 5: CHECKING MISSING TARGET VALUES")
+
+print(df[df["diagnosis"].isnull()])
+
+df = df.dropna(subset=["diagnosis"])
+
+print("Rows Remaining:", len(df))
+
+print("\nSTEP 6: SEPARATING FEATURES AND TARGET")
+
+X = df.drop("diagnosis", axis=1)
+
+y = (df["diagnosis"] == "M").astype(int)
+
+print("Features:", X.shape)
+print("Target:", y.shape)
+
+print("0 = Benign")
+print("1 = Malignant")
+
+print("\nSTEP 7: DIAGNOSIS DISTRIBUTION")
+
+print(y.value_counts())
+
+y.value_counts().rename({
+    0: "Benign",
+    1: "Malignant"
+}).plot(kind="bar", figsize=(7, 5))
+
+plt.title("Breast Cancer Diagnosis Distribution")
+plt.xlabel("Diagnosis")
+plt.ylabel("Number of Patients")
+plt.xticks(rotation=0)
+plt.grid(axis="y")
+plt.show()
+
+print("\nSTEP 8: SPLITTING DATA")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+print("Training Rows:", len(X_train))
+print("Testing Rows:", len(X_test))
+
+print("\nSTEP 9: STANDARDIZATION")
+
+scaler = StandardScaler()
+
+scaled_train = scaler.fit_transform(X_train)
+scaled_test = scaler.transform(X_test)
+
+print("Before Scaling:")
+print(X_train.iloc[:5, :5])
+
+print("\nAfter Scaling:")
+print(pd.DataFrame(scaled_train[:5, :5]))
+
+print("\nSTEP 10: SELECTING BEST K")
+
+model = Pipeline([
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier())
+])
+
+params = {
+    "knn__n_neighbors": list(range(1, 26, 2))
+}
+
+cv = StratifiedKFold(
+    n_splits=5, shuffle=True, random_state=42
+)
+
+grid = GridSearchCV(
+    model, params, cv=cv, scoring="accuracy"
+)
+
+grid.fit(X_train, y_train)
+
+results = pd.DataFrame(grid.cv_results_)
+
+print(results[["param_knn__n_neighbors", "mean_test_score"]])
+
+best_k = grid.best_params_["knn__n_neighbors"]
+
+print("\nSelected K:", best_k)
+print("Best CV Accuracy:", grid.best_score_)
+
+plt.figure(figsize=(8, 5))
+plt.plot(
+    results["param_knn__n_neighbors"].astype(int),
+    results["mean_test_score"], marker="o"
+)
+plt.xlabel("K Value")
+plt.ylabel("CV Accuracy")
+plt.title("Selecting Best K")
+plt.grid()
+plt.show()
+
+print("\nSTEP 11: TRAINING FINAL MODEL")
+
+knn = Pipeline([
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=best_k))
+])
+
+knn.fit(X_train, y_train)
+
+y_pred = knn.predict(X_test)
+y_prob = knn.predict_proba(X_test)[:, 1]
+
+print("Training Completed")
+
+print("\nSTEP 12: CLASSIFICATION METRICS")
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print("Precision:", precision_score(y_test, y_pred))
+print("Recall / Sensitivity:", recall_score(y_test, y_pred))
+print("F1 Score:", f1_score(y_test, y_pred))
+
+print("\nClassification Report:")
+print(classification_report(
+    y_test, y_pred,
+    target_names=["Benign", "Malignant"]
+))
+
+print("\nSTEP 13: CONFUSION MATRIX")
+
+cm = confusion_matrix(y_test, y_pred)
+
+print(cm)
+
+plt.figure(figsize=(6, 5))
+plt.imshow(cm, cmap="Blues")
+plt.title("Confusion Matrix")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.xticks([0, 1], ["Benign", "Malignant"])
+plt.yticks([0, 1], ["Benign", "Malignant"])
+
+for i in range(2):
+    for j in range(2):
+        plt.text(j, i, cm[i, j], ha="center", va="center")
+
+plt.colorbar()
+plt.show()
+
+print("\nSTEP 14: ROC-AUC CURVE")
+
+fpr, tpr, thresholds = roc_curve(y_test, y_prob)
+
+auc = roc_auc_score(y_test, y_prob)
+
+print("ROC-AUC Score:", auc)
+
+plt.figure(figsize=(7, 5))
+plt.plot(fpr, tpr, label="AUC = %.3f" % auc)
+plt.plot([0, 1], [0, 1], "--")
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.title("ROC-AUC Curve")
+plt.legend()
+plt.grid()
+plt.show()
+
+print("\nSTEP 15: 5-FOLD CROSS VALIDATION")
+
+scores = grid.cv_results_["mean_test_score"]
+
+best_index = grid.best_index_
+
+fold_scores = cross_val_scores = []
+
+final_scores = []
+
+for i, score in enumerate(
+    grid.cv_results_["split0_test_score"][best_index:best_index+1]
+):
+    pass
+
+final_cv = grid.cv_results_
+
+for i in range(5):
+    score = final_cv["split" + str(i) + "_test_score"][best_index]
+    final_scores.append(score)
+    print("Fold", i + 1, "Accuracy:", score)
+
+print("Average CV Accuracy:", np.mean(final_scores))
+
+plt.figure(figsize=(7, 5))
+plt.bar(range(1, 6), final_scores)
+plt.xlabel("Fold")
+plt.ylabel("Accuracy")
+plt.title("5-Fold Cross Validation Accuracy")
+plt.ylim(0, 1.05)
+plt.grid(axis="y")
+plt.show()
+
+print("\nPRACTICAL 7 COMPLETED")
